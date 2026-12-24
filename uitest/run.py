@@ -141,7 +141,7 @@ def new17():
     clear(); lang(); app(); find("Arrange buttons|বাটন সাজান"); find("Emoji"); fresh()
     sh(f"input swipe {int(W * .9)} {int(keyboard()[0] + STRIP * D / 2)} {int(W * .1)} {int(keyboard()[0] + STRIP * D / 2)} 400"); time.sleep(1); shot("emoji-in-toolbar"); sh(f"input tap {int(W - 21 * D)} {int(keyboard()[0] + STRIP * D / 2)}"); time.sleep(1.5); shot("emoji-top")
     sh(f"input tap {int(74 * D)} {int(keyboard()[0] + STRIP * D / 2)}"); time.sleep(1); shot("emoji-top-back"); write("hello"); says("emoji-top-back-typing", "Hello")
-ONLY_NEW = True  # for a quick run
+ONLY_NEW = False  # True for a quick run
 def steps():
     if ONLY_NEW: return new17()
     global W, H, D
