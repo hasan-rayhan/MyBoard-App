@@ -1,0 +1,58 @@
+name: UI
+on:
+  workflow_dispatch:
+  push:
+    branches: [ ui-test ]
+concurrency: { group: ui, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '21', distribution: 'temurin' }
+      - uses: actions/cache@v4
+        id: built
+        with: { path: apks, key: "apks-${{ hashFiles('app/build.gradle.kts', 'app/src/main/**', 'uitest/src/**', 'uitest/build.gradle.kts') }}" }
+      - uses: gradle/actions/setup-gradle@v3
+        if: steps.built.outputs.cache-hit != 'true'
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: chmod +x gradlew && ./gradlew :app:assembleRelease :uitest:assembleDebug -Pemulator && mkdir apks && find app/build/outputs/apk/release uitest/build/outputs -name '*.apk' -exec cp {} apks/ \; && ls apks
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks }
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: write }
+    strategy:
+      fail-fast: false
+      matrix: { api: [ 30, 34, 36 ] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: Free space and allow KVM
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /home | tail -1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-boot-timeout: 420
+          script: python3 uitest/run.py shots
+      - name: Keep screenshots
+        if: ${{ !cancelled() }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          zip -qr shots-${{ matrix.api }}.zip shots
+          gh release view ui-test || gh release create ui-test --prerelease --title "UI test screenshots" --notes "Automatic screenshots" || sleep 5
+          gh release upload ui-test shots-${{ matrix.api }}.zip --clobber

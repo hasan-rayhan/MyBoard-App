@@ -1,0 +1,45 @@
+name: Tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Unit tests
+        timeout-minutes: 9
+        run: |
+          (sleep 420; for p in $(pgrep -f GradleWorkerMain); do echo DUMPSTART; jstack $p; echo DUMPEND; done) &
+          chmod +x gradlew && ./gradlew :app:testDebugUnitTest --continue -I .github/test-log.gradle
+      - uses: actions/upload-artifact@v4
+        if: ${{ !success() }}
+        with:
+          name: reports
+          path: '*/build/reports'
+      - name: Failed tests
+        if: ${{ !success() }}
+        run: |
+          python3 - <<'P'
+          import glob, collections, xml.etree.ElementTree as E
+          n = 0; messages = collections.defaultdict(list); start = []
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              root = E.parse(f).getroot()
+              for o in root.iter('system-out'):
+                  start += [l for l in (o.text or '').split('\n') if 'STARTERR' in l][:25]
+              for c in root.iter('testcase'):
+                  n += 1
+                  for x in c.findall('failure'):
+                      where = ' '.join(l.strip() for l in x.text.split('\n') if 'helium314' in l)[:220]
+                      messages[(x.get('message') or '')[:220].replace('\n', '~') + ' | ' + where].append(c.get('classname').split('.')[-1] + '.' + c.get('name'))
+          for m, t in list(messages.items())[:25]: print('FAILTEST', len(t), t[:2], m)
+          for l in start[:40]: print(l[:200])
+          print('TOTALTESTS', n)
+          P

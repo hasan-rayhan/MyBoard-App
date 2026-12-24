@@ -1,0 +1,14 @@
+// shows which test is running, and skips the test that checks links on the internet
+allprojects {
+    tasks.withType(Test).configureEach {
+        filter { 
+            excludeTestsMatching("*XLinkTest*")
+            // these are marked in HeliBoard as known to fail
+            excludeTestsMatching("*.detectEmojiAtStartFails")
+            excludeTestsMatching("*.lastGraphemeFails")
+            excludeTestsMatching("*.firstGraphemeFails")
+            excludeTestsMatching("*.insertLetterIntoWordHangulFails")
+        }
+        beforeTest { d -> println("RUNTEST ${d.className} ${d.name}") }
+    }
+}

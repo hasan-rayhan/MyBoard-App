@@ -1,0 +1,9 @@
+[
+  [
+    { "label": "alpha", "width": 0.14 },
+    { "label": "emoji", "width": 0.09, "type": "enter_editing" },
+    { "label": "space", "width": -1 },
+    { "label": "delete", "width": 0.14 },
+    { "label": "action", "width": 0.14 }
+  ]
+]

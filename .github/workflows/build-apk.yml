@@ -1,0 +1,48 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Get the signing key from the secrets
+        env:
+          KEY: ${{ secrets.KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$PASSWORD" ]; then echo "::error::KEYSTORE_BASE64 or KEYSTORE_PASSWORD is missing in Settings > Secrets and variables > Actions"; exit 1; fi
+          echo "$KEY" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/key.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/key.keystore" -storepass "$PASSWORD" -alias myboard > /dev/null || { echo "::error::The key or its password is wrong"; exit 1; }
+      - name: Build
+        env:
+          MYBOARD_KEYSTORE: ${{ runner.temp }}/key.keystore
+          MYBOARD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew :app:assembleRelease
+      - name: Remove the key and check the signature
+        if: ${{ always() }}
+        run: |
+          rm -f "$RUNNER_TEMP/key.keystore"
+          $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs app/build/outputs/apk/release/*.apk | grep SHA-256
+      - name: Show package info and permissions
+        run: for a in app; do $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt2 dump badging $a/build/outputs/apk/release/*.apk; done | grep -E "^package|uses-permission|application-label:"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyBoard-apk
+          path: "*/build/outputs/apk/release/*.apk"
+      - name: Put APK on the releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/*.apk MyBoard-1.7.apk
+          gh release view v1.7 || gh release create v1.7 --title "MyBoard 1.7" --notes "Personal build"
+          gh release upload v1.7 MyBoard-1.7.apk --clobber
